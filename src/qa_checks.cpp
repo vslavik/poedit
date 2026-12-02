@@ -30,6 +30,8 @@
 #include <regex>
 #include <set>
 #include <unicode/uchar.h>
+#include <unicode/uscript.h>
+
 #include <wx/translation.h>
 
 
@@ -322,6 +324,16 @@ public:
 
     PunctuationMismatch(Language lang) : m_lang(lang.Lang())
     {
+        m_usesDanda = m_lang == "hi" || m_lang == "bn" || m_lang == "gu" ||
+                      m_lang == "as" || m_lang == "ne" || m_lang == "or";
+        if (m_lang == "pa")
+        {
+            // Punjabi uses the danda when written in Gurmukhi.
+            UScriptCode script;
+            UErrorCode status = U_ZERO_ERROR;
+            m_usesDanda = uscript_getCode(lang.IcuLocaleName().c_str(), &script, 1, &status) == 1 &&
+                          U_SUCCESS(status) && script == USCRIPT_GURMUKHI;
+        }
     }
 
     bool CheckString(CatalogItemPtr item, const wxString& source_, const wxString& translation) override
@@ -430,6 +442,7 @@ private:
     {
         return u_hasBinaryProperty(c, UCHAR_TERMINAL_PUNCTUATION) ||
                u_hasBinaryProperty(c, UCHAR_QUOTATION_MARK) ||
+               (m_lang == "el" && (c == L'·' || c == L'·')) ||
                c == L'…' ||  // somehow U+2026 ellipsis is not terminal punctuation
                c == L'⋯';    // ...or Chinese U+22EF
     }
@@ -467,11 +480,14 @@ private:
                     break;
             }
         }
-        else if (m_lang == "ar" || m_lang == "fa" || m_lang == "ug")
+        else if (m_lang == "ar" || m_lang == "fa" || m_lang == "ug" ||
+                 m_lang == "ur" || m_lang == "ps" || m_lang == "ckb")
         {
-            // In Arabic (but not other RTL languages), some punctuation is mirrored.
+            // These languages share several Arabic punctuation marks.
             switch (src)
             {
+                case '.':
+                    return (m_lang == "ur" || m_lang == "ps") && trans == L'۔';
                 case ';':
                     return trans == L'؛';
                 case '?':
@@ -487,10 +503,12 @@ private:
             // In Greek, questions end with ';' and not '?'.
             if (src == '?')
                 return trans == ';';
+            // The Greek semicolon (ano teleia) can also be encoded as a middle dot.
+            if (src == ';')
+                return trans == L'·' || trans == L'·';
         }
-        else if (m_lang == "hi")
+        else if (m_usesDanda)
         {
-            // In Hindi, full stop is '|'.
             if (src == '.')
                 return trans == L'।';
         }
@@ -525,6 +543,7 @@ private:
     }
 
     std::string m_lang;
+    bool m_usesDanda;
 };
 
 
