@@ -1,0 +1,53 @@
+name: Windows release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build Poedit for Windows
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Deepen git history
+        run: git fetch --deepen=100000 --filter=blob:none origin ${{ github.ref }}
+
+      - uses: microsoft/setup-msbuild@v3
+        with:
+          msbuild-architecture: x64
+
+      - uses: nuget/setup-nuget@v4
+
+      - name: Restore NuGet packages
+        run: nuget restore Poedit.slnx
+
+      - name: Build Release
+        run: msbuild Poedit.slnx /p:configuration=Release /m
+
+      - name: Build installer
+        continue-on-error: true
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%p in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSPath=%%p"
+          call "%VSPath%\VC\Auxiliary\Build\vcvarsall.bat" x64 || exit /b 1
+          msbuild win32\distrib.proj /p:configuration=Release /m
+
+      - name: Package portable build
+        shell: pwsh
+        run: Compress-Archive -Path x64\Release\* -DestinationPath poedit-3.10-win64.zip
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: poedit-windows
+          path: |
+            poedit-3.10-win64.zip
+            win32\distrib-*/Poedit-*-setup.exe
