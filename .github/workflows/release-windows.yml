@@ -41,7 +41,20 @@ jobs:
 
       - name: Package portable build
         shell: pwsh
-        run: Compress-Archive -Path x64\Release\* -DestinationPath poedit-3.10-win64.zip
+        run: |
+          $staging = "portable"
+          New-Item -ItemType Directory -Path $staging | Out-Null
+          Copy-Item x64\Release\Poedit.exe $staging
+          Copy-Item x64\Release\*.dll $staging
+          Copy-Item x64\Release\Resources $staging -Recurse
+          Copy-Item x64\Release\Translations $staging -Recurse
+          Copy-Item x64\Release\GettextTools $staging -Recurse
+          # Include the VC runtime so the portable build runs without a separate redistributable install
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $redist = Get-ChildItem "$vs\VC\Redist\MSVC" -Directory | Sort-Object Name -Descending | Select-Object -First 1
+          $crt = Get-ChildItem "$($redist.FullName)\x64" -Directory -Filter "Microsoft.VC*CRT" | Select-Object -First 1
+          Copy-Item "$($crt.FullName)\*.dll" $staging
+          Compress-Archive -Path "$staging\*" -DestinationPath poedit-3.10-win64.zip
 
       - name: Upload artifacts
         if: always()

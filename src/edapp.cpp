@@ -63,6 +63,7 @@
 
 #ifdef __WXMSW__
 #include <wx/msw/wrapwin.h>
+#include <objbase.h>
 #include <Shlwapi.h>
 #endif
 
@@ -275,6 +276,14 @@ IMPLEMENT_APP(PoeditApp);
 
 PoeditApp::PoeditApp()
 {
+#ifdef __WXMSW__
+    // The Windows system ICU libraries (icuuc.dll, icuin.dll) require COM to
+    // be initialized before use, unlike the combined icu.dll available on
+    // Windows 10 1903+. We link the legacy ICU import libraries to support
+    // older Windows 10 versions, so initialize COM here.
+    // See https://learn.microsoft.com/en-us/windows/win32/intl/international-components-for-unicode--icu-
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+#endif
 }
 
 PoeditApp::~PoeditApp()
